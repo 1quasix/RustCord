@@ -2864,8 +2864,37 @@ impl RustCord {
         self.ptt_shortcut_row(ui, t);
         #[cfg(windows)]
         {
-            self.toggle_keybind_row(ui, t, crate::hotkey::Toggle::Mute);
-            self.toggle_keybind_row(ui, t, crate::hotkey::Toggle::Deafen);
+            use crate::hotkey::Toggle;
+            let draft_id = egui::Id::new("settings_new_toggle_keybind");
+            let mut draft = ui.data(|d| d.get_temp::<Toggle>(draft_id));
+            if secondary_button(ui, t, "Add a Keybind").clicked() {
+                draft = [Toggle::Mute, Toggle::Deafen].into_iter().find(|which| self.voice_ui.prefs.toggle_key(*which).is_none());
+            }
+            for which in [Toggle::Mute, Toggle::Deafen] {
+                if self.voice_ui.prefs.toggle_key(which).is_some() {
+                    self.toggle_keybind_row(ui, t, which);
+                }
+            }
+            if let Some(mut which) = draft {
+                egui::ComboBox::from_id_salt("settings_new_keybind_action")
+                    .selected_text(crate::i18n::tr(match which { Toggle::Mute => "Toggle Mute", Toggle::Deafen => "Toggle Deafen" }))
+                    .show_ui(ui, |ui| {
+                        for (action, label) in [(Toggle::Mute, "Toggle Mute"), (Toggle::Deafen, "Toggle Deafen")] {
+                            if self.voice_ui.prefs.toggle_key(action).is_none() {
+                                ui.selectable_value(&mut which, action, crate::i18n::tr(label));
+                            }
+                        }
+                    });
+                self.toggle_keybind_row(ui, t, which);
+                draft = self.voice_ui.prefs.toggle_key(which).is_none().then_some(which);
+                if secondary_button(ui, t, "Cancel").clicked() {
+                    draft = None;
+                    ui.data_mut(|d| d.remove::<Toggle>(egui::Id::new(TOGGLE_RECORDING)));
+                }
+            }
+            ui.data_mut(|d| {
+                if let Some(which) = draft { d.insert_temp(draft_id, which); } else { d.remove::<Toggle>(draft_id); }
+            });
             note(ui, t, "These shortcuts work in any app.");
         }
 
